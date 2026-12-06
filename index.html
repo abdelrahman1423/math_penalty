@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Block Penalty Math</title>
+  <style>
+    :root {
+      --bg-navy: #0a111e;
+      --slate-ui: #18253b;
+      --border-ui: #334155;
+      --stands-top: #1e293b;
+      --stands-mid: #162032;
+      --turf-back: #658a2d;
+      --turf-front: #86b338;
+      --line: #f1f5f9;
+      --orange: #f97316;
+      --ocean: #0ea5e9;
+      --forest: #22c55e;
+      --crimson: #ef4444;
+      --silver: #e2e8f0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: "Courier New", monospace;
+    }
+
+    body {
+      background: var(--bg-navy);
+      color: var(--silver);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 12px;
+    }
+
+    .hud {
+      width: 100%;
+      max-width: 720px;
+      background: var(--slate-ui);
+      border: 3px solid var(--border-ui);
+      padding: 8px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .hud-stat {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .hud-label {
+      font-size: 11px;
+      color: #94a3b8;
+      text-transform: uppercase;
+    }
+
+    .hud-val {
+      font-size: 20px;
+      font-weight: bold;
+      color: var(--orange);
+    }
+
+    .tier-badge {
+      background: var(--bg-navy);
+      border: 2px solid var(--ocean);
+      color: var(--ocean);
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: bold;
+    }
+
+    .eq-panel {
+      width: 100%;
+      max-width: 720px;
+      min-height: 68px;
+      background: var(--slate-ui);
+      border: 3px solid var(--ocean);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 12px;
+      transition: opacity 0.2s ease;
+    }
+
+    .eq-panel.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .eq-tag {
+      font-size: 11px;
+      color: var(--ocean);
+      letter-spacing: 1px;
+    }
+
+    .eq-text {
+      font-size: 26px;
+      font-weight: bold;
+      color: #ffffff;
+    }
+
+    .timer-bar {
+      width: 100%;
+      max-width: 720px;
+      height: 10px;
+      background: #1e293b;
+      border: 2px solid #475569;
+    }
+
+    .timer-fill {
+      height: 100%;
+      width: 100%;
+      background: var(--ocean);
+      transition: width 0.05s linear, background-color 0.2s linear;
+    }
+
+    /* Stadium & Pitch View */
+    .stadium-view {
+      position: relative;
+      width: 100%;
+      max-width: 720px;
+      height: 410px;
+      border: 3px solid var(--border-ui);
+      overflow: hidden;
+      background: var(--turf-front);
+    }
+
+    /* Back Crowd Rows */
+    .crowd-backdrop {
+      height: 76px;
+      background: linear-gradient(180deg, var(--stands-top) 0%, var(--stands-mid) 100%);
+      border-bottom: 3px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 4px 10px;
+    }
+
+    .crowd-row {
+      display: flex;
+      justify-content: space-around;
+      align-items: flex-end;
+      height: 32px;
+    }
+
+    .mc-fan {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transform-origin: center bottom;
+      transition: transform 0.2s ease;
+    }
+
+    .fan-head {
+      width: 10px;
+      height: 10px;
+      border: 1px solid #0f172a;
+      transition: transform 0.2s ease;
+    }
+
+    .fan-body {
+      width: 14px;
+      height: 10px;
+      border: 1px solid #0f172a;
+    }
+
+    .mc-fan.cheering {
+      animation: mcHop 0.34s steps(2, end) infinite;
+    }
+
+    @keyframes mcHop {
+      0% { transform: translateY(0px); }
+      50% { transform: translateY(-7px); }
+      100% { transform: translateY(0px); }
+    }
+
+    .mc-fan.disappointed .fan-head {
+      transform: translateY(3px) rotate(24deg);
+    }
+
+    /* Field & Goal Area */
+    .pitch-area {
+      position: relative;
+      height: 331px;
+      background: linear-gradient(180deg, var(--turf-back) 0%, var(--turf-back) 46%, var(--turf-front) 46%, var(--turf-front) 100%);
+    }
+
+    .box-outline {
+      position: absolute;
+      top: 146px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 94%;
+      max-width: 540px;
+      height: 185px;
+      border-left: 3px solid rgba(255, 255, 255, 0.75);
+      border-right: 3px solid rgba(255, 255, 255, 0.75);
+      border-bottom: 3px solid rgba(255, 255, 255, 0.75);
+      pointer-events: none;
+    }
+
+    /* Wide Goal with 6 Target Zones */
+    .goal-box {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 88%;
+      max-width: 470px;
+      height: 146px;
+      border-top: 6px solid var(--line);
+      border-left: 6px solid var(--line);
+      border-right: 6px solid var(--line);
+      background-color: rgba(15, 23, 42, 0.22);
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.28) 2px, transparent 2px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.28) 2px, transparent 2px);
+      background-size: 16px 16px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(2, 1fr);
+      gap: 6px;
+      padding: 6px;
+      z-index: 3;
+    }
+
+    .target-cell,
+    .action-btn {
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .goal-box.active .target-cell {
+      background: rgba(14, 165, 233, 0.28);
+      border: 2px solid var(--ocean);
+      color: #ffffff;
+      cursor: pointer;
+    }
+
+    @media (hover: hover) {
+      .goal-box.active .target-cell:not(.win-cell):not(.lose-cell):hover {
+        background: rgba(249, 115, 22, 0.45);
+        border-color: var(--orange);
+        transform: scale(1.03);
+      }
+    }
+
+    .goal-box.active .target-cell.win-cell,
+    .target-cell.win-cell {
+      background: rgba(34, 197, 94, 0.75);
+      border-color: var(--forest);
+      color: #ffffff;
+    }
+
+    .goal-box.active .target-cell.lose-cell,
+    .target-cell.lose-cell {
+      background: rgba(239, 68, 68, 0.75);
+      border-color: var(--crimson);
+      color: #ffffff;
+    }
+
+    /* Blocky Minecraft-Style Characters */
+    .mc-char {
+      position: absolute;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      pointer-events: none;
+      transition: left 0.36s ease, top 0.36s ease, transform 0.36s ease;
+    }
+
+    .mc-head {
+      border: 2px solid #0f172a;
+    }
+
+    .mc-torso-row {
+      display: flex;
+      align-items: flex-start;
+    }
+
+    .mc-arm {
+      border: 2px solid #0f172a;
+    }
+
+    .mc-body {
+      border: 2px solid #0f172a;
+    }
+
+    .mc-legs-row {
+      display: flex;
+      gap: 4px;
+    }
+
+    .mc-leg {
+      border: 2px solid #0f172a;
+    }
+
+    /* Goalkeeper in Goal (Facing Shooter) */
+    .keeper-mc {
+      top: 76px;
+      left: calc(50% - 24px);
+      z-index: 4;
+    }
+
+    .keeper-mc .mc-head { width: 18px; height: 18px; background: #f3c69f; }
+    .keeper-mc .mc-arm  { width: 8px; height: 18px; background: #ef4444; }
+    .keeper-mc .mc-body { width: 22px; height: 20px; background: #ffffff; }
+    .keeper-mc .mc-leg  { width: 9px; height: 16px; background: #2563eb; }
+
+    /* Shooter in Foreground (Back View) */
+    .shooter-mc {
+      top: 176px;
+      left: calc(50% + 18px);
+      z-index: 6;
+    }
+
+    .shooter-mc .mc-head { width: 24px; height: 24px; background: #4a2e1b; }
+    .shooter-mc .mc-arm  { width: 10px; height: 24px; background: #dc2626; }
+    .shooter-mc .mc-body { width: 28px; height: 26px; background: #dc2626; }
+    .shooter-mc .mc-leg  { width: 11px; height: 24px; background: #111827; }
+
+    /* Blocky Ball */
+    .mc-ball {
+      position: absolute;
+      top: 238px;
+      left: calc(50% + 6px);
+      width: 16px;
+      height: 16px;
+      background: #ffffff;
+      border: 2px solid #0f172a;
+      box-shadow: inset 4px 4px 0 #cbd5e1, inset -4px -4px 0 #475569;
+      z-index: 5;
+      pointer-events: none;
+      transition: left 0.36s ease, top 0.36s ease, transform 0.36s ease;
+    }
+
+    .feedback-msg {
+      width: 100%;
+      max-width: 720px;
+      min-height: 24px;
+      text-align: center;
+      font-size: 13px;
+      font-weight: bold;
+      color: var(--orange);
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .action-btn {
+      background: var(--orange);
+      color: #0a111e;
+      border: none;
+      padding: 10px 24px;
+      font-size: 15px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .action-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .secondary-btn {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 2px solid var(--ocean);
+    }
+
+    @media (max-width: 480px) {
+      .stadium-view {
+        height: 365px;
+      }
+      .pitch-area {
+        height: 286px;
+      }
+      .goal-box {
+        height: 128px;
+        gap: 4px;
+        padding: 4px;
+      }
+      .target-cell {
+        font-size: 17px;
+      }
+      .eq-text {
+        font-size: 21px;
+      }
+      .shooter-mc {
+        top: 148px;
+        left: calc(50% + 10px);
+      }
+      .mc-ball {
+        top: 206px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="hud">
+    <div class="hud-stat">
+      <span class="hud-label">Goals</span>
+      <span class="hud-val" id="goalsEl">0</span>
+    </div>
+    <div class="tier-badge" id="tierEl">TIER 1: BASIC</div>
+    <div class="hud-stat">
+      <span class="hud-label">Streak</span>
+      <span class="hud-val" id="streakEl">0</span>
+    </div>
+  </div>
+
+  <div class="eq-panel" id="eqPanel">
+    <span class="eq-tag" id="eqTag">EQUATION (3 SEC)</span>
+    <span class="eq-text" id="eqText">PRESS START PENALTY</span>
+  </div>
+
+  <div class="timer-bar">
+    <div class="timer-fill" id="timerFill"></div>
+  </div>
+
+  <div class="stadium-view">
+    <div class="crowd-backdrop" id="crowdBackdrop">
+      <div class="crowd-row" id="backRow"></div>
+      <div class="crowd-row" id="frontRow"></div>
+    </div>
+
+    <div class="pitch-area">
+      <div class="box-outline"></div>
+
+      <div class="goal-box" id="goalBox">
+        <button class="target-cell" data-zone="0"></button>
+        <button class="target-cell" data-zone="1"></button>
+        <button class="target-cell" data-zone="2"></button>
+        <button class="target-cell" data-zone="3"></button>
+        <button class="target-cell" data-zone="4"></button>
+        <button class="target-cell" data-zone="5"></button>
+      </div>
+
+      <!-- Blocky Goalkeeper -->
+      <div class="mc-char keeper-mc" id="keeperMc">
+        <div class="mc-head"></div>
+        <div class="mc-torso-row">
+          <div class="mc-arm"></div>
+          <div class="mc-body"></div>
+          <div class="mc-arm"></div>
+        </div>
+        <div class="mc-legs-row">
+          <div class="mc-leg"></div>
+          <div class="mc-leg"></div>
+        </div>
+      </div>
+
+      <!-- Blocky Ball -->
+      <div class="mc-ball" id="mcBall"></div>
+
+      <!-- Blocky Shooter (Foreground) -->
+      <div class="mc-char shooter-mc" id="shooterMc">
+        <div class="mc-head"></div>
+        <div class="mc-torso-row">
+          <div class="mc-arm"></div>
+          <div class="mc-body"></div>
+          <div class="mc-arm"></div>
+        </div>
+        <div class="mc-legs-row">
+          <div class="mc-leg"></div>
+          <div class="mc-leg"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="feedback-msg" id="feedbackMsg">3s to solve, then 3s to pick the right number in the goal.</div>
+
+  <div class="btn-row">
+    <button class="action-btn" id="startBtn">START PENALTY</button>
+    <button class="action-btn secondary-btn" id="nextBtn" disabled>NEXT SHOOT</button>
+  </div>
+
+  <script>
+    // =========================================================================
+    // PUT YOUR SOUND FILES IN THE SAME FOLDER AS index.html AND USE ./filename
+    // =========================================================================
+    const CHEER_SOUND_PATH = "./cheer.mp3";
+    const DISAPPOINTMENT_SOUND_PATH = "./dis.mp3";
+
+    // --- Build Blocky Fan Rows Behind Goal ---
+    const backRow = document.getElementById("backRow");
+    const frontRow = document.getElementById("frontRow");
+    const shirtColors = ["#0ea5e9", "#f97316", "#eab308", "#a855f7", "#ec4899", "#14b8a6"];
+    const allFans = [];
+
+    function createFan(color) {
+      const fan = document.createElement("div");
+      fan.className = "mc-fan";
+
+      const head = document.createElement("div");
+      head.className = "fan-head";
+      head.style.background = "#fde68a";
+
+      const body = document.createElement("div");
+      body.className = "fan-body";
+      body.style.background = color;
+
+      fan.appendChild(head);
+      fan.appendChild(body);
+      return fan;
+    }
+
+    for (let i = 0; i < 18; i++) {
+      const f1 = createFan(shirtColors[i % shirtColors.length]);
+      const f2 = createFan(shirtColors[(i + 2) % shirtColors.length]);
+      backRow.appendChild(f1);
+      frontRow.appendChild(f2);
+      allFans.push(f1, f2);
+    }
+
+    let reactionTimeout = null;
+    let autoNextTimeout = null;
+    let activeAudio = null;
+    let roundToken = 0;
+
+    function clearReactionTimers() {
+      clearTimeout(reactionTimeout);
+      clearTimeout(autoNextTimeout);
+    }
+
+    function stopActiveAudio() {
+      if (activeAudio) {
+        activeAudio.onended = null;
+        activeAudio.onerror = null;
+        activeAudio.pause();
+        activeAudio.currentTime = 0;
+        activeAudio = null;
+      }
+    }
+
+    function resetFanReactions() {
+      allFans.forEach((fan) => {
+        fan.classList.remove("cheering", "disappointed");
+      });
+    }
+
+    function setFanReaction(mode, durationSec) {
+      clearTimeout(reactionTimeout);
+      resetFanReactions();
+      const cls = mode === "cheer" ? "cheering" : "disappointed";
+      allFans.forEach((fan) => fan.classList.add(cls));
+
+      if (durationSec && durationSec > 0) {
+        reactionTimeout = setTimeout(() => {
+          resetFanReactions();
+        }, durationSec * 1000);
+      }
+    }
+
+    // --- Sound & Duration-Synced Fan + Auto-Next Flow ---
+    let audioCtx = null;
+
+    function playFallbackSound(kind, token) {
+      const fallbackSec = kind === "cheer" ? 1.4 : 1.2;
+      setFanReaction(kind, fallbackSec);
+
+      autoNextTimeout = setTimeout(() => {
+        advanceToNextShot(token);
+      }, fallbackSec * 1000);
+
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!audioCtx) audioCtx = new Ctx();
+      const buffer = audioCtx.createBuffer(1, audioCtx.sampleRate * fallbackSec, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) {
+        data[i] = (Math.random() * 2 - 1) * 0.25;
+      }
+
+      const source = audioCtx.createBufferSource();
+      source.buffer = buffer;
+
+      const filter = audioCtx.createBiquadFilter();
+      const gain = audioCtx.createGain();
+      const now = audioCtx.currentTime;
+
+      if (kind === "cheer") {
+        filter.type = "bandpass";
+        filter.frequency.setValueAtTime(520, now);
+        filter.frequency.linearRampToValueAtTime(1350, now + 0.45);
+        gain.gain.setValueAtTime(0.05, now);
+        gain.gain.linearRampToValueAtTime(0.6, now + 0.25);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + fallbackSec);
+      } else {
+        filter.type = "lowpass";
+        filter.frequency.setValueAtTime(620, now);
+        filter.frequency.linearRampToValueAtTime(180, now + fallbackSec);
+        gain.gain.setValueAtTime(0.05, now);
+        gain.gain.linearRampToValueAtTime(0.5, now + 0.15);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + fallbackSec);
+      }
+
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      source.start();
+    }
+
+    function triggerSoundAndCrowd(kind, baseMessage, token) {
+      clearReactionTimers();
+      stopActiveAudio();
+
+      const rawPath = kind === "cheer" ? CHEER_SOUND_PATH : DISAPPOINTMENT_SOUND_PATH;
+      const cleanPath = typeof rawPath === "string" ? rawPath.trim() : "";
+
+      if (!cleanPath) {
+        feedbackMsg.textContent = baseMessage;
+        playFallbackSound(kind, token);
+        return;
+      }
+
+      const snd = new Audio(cleanPath);
+      activeAudio = snd;
+      let startedReaction = false;
+      let handledError = false;
+
+      const startSyncedReaction = () => {
+        if (token !== roundToken || startedReaction) return;
+        startedReaction = true;
+        const dur = Number.isFinite(snd.duration) && snd.duration > 0 ? snd.duration : 2.0;
+        setFanReaction(kind, dur);
+      };
+
+      const fallbackOnce = (reason) => {
+        if (token !== roundToken || handledError) return;
+        handledError = true;
+        clearReactionTimers();
+        feedbackMsg.textContent = `${baseMessage} (${reason})`;
+        playFallbackSound(kind, token);
+      };
+
+      snd.addEventListener("loadedmetadata", () => {
+        if (token === roundToken && startedReaction && Number.isFinite(snd.duration) && snd.duration > 0) {
+          setFanReaction(kind, snd.duration);
+        }
+      });
+
+      snd.addEventListener("ended", () => {
+        advanceToNextShot(token);
+      });
+
+      snd.addEventListener("error", () => {
+        fallbackOnce(`Could not load "${cleanPath}", using fallback`);
+      });
+
+      feedbackMsg.textContent = baseMessage;
+
+      snd.play().then(() => {
+        startSyncedReaction();
+      }).catch(() => {
+        fallbackOnce(`Could not play "${cleanPath}", using fallback`);
+      });
+    }
+
+    // --- Game State & Equation Generator ---
+    const goalsEl = document.getElementById("goalsEl");
+    const streakEl = document.getElementById("streakEl");
+    const tierEl = document.getElementById("tierEl");
+    const eqPanel = document.getElementById("eqPanel");
+    const eqTag = document.getElementById("eqTag");
+    const eqText = document.getElementById("eqText");
+    const timerFill = document.getElementById("timerFill");
+    const goalBox = document.getElementById("goalBox");
+    const cells = Array.from(document.querySelectorAll(".target-cell"));
+    const keeperMc = document.getElementById("keeperMc");
+    const shooterMc = document.getElementById("shooterMc");
+    const mcBall = document.getElementById("mcBall");
+    const feedbackMsg = document.getElementById("feedbackMsg");
+    const startBtn = document.getElementById("startBtn");
+    const nextBtn = document.getElementById("nextBtn");
+
+    let goals = 0;
+    let streak = 0;
+    let currentSol = 0;
+    let phase = "idle";
+    let countdown = null;
+
+    const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+
+    function setButtonsForPhase(currentPhase) {
+      if (currentPhase === "result") {
+        startBtn.disabled = false;
+        nextBtn.disabled = false;
+      } else {
+        startBtn.disabled = false;
+        nextBtn.disabled = true;
+      }
+    }
+
+    function buildQuestion(score) {
+      let expr = "";
+      let sol = 0;
+
+      if (score < 3) {
+        tierEl.textContent = "TIER 1: BASIC";
+        const a = randInt(10, 28);
+        const b = randInt(5, 18);
+        if (Math.random() < 0.5) {
+          expr = `${a} + ${b}`;
+          sol = a + b;
+        } else {
+          expr = `${a + 12} - ${b}`;
+          sol = a + 12 - b;
+        }
+      } else if (score < 6) {
+        tierEl.textContent = "TIER 2: MULTIPLY";
+        const a = randInt(3, 9);
+        const b = randInt(3, 8);
+        const c = randInt(2, 12);
+        expr = `${a} * ${b} + ${c}`;
+        sol = a * b + c;
+      } else if (score < 9) {
+        tierEl.textContent = "TIER 3: SQUARES";
+        const base = randInt(5, 11);
+        const sub = randInt(4, 18);
+        expr = `${base}^2 - ${sub}`;
+        sol = base * base - sub;
+      } else {
+        tierEl.textContent = "TIER 4: PRO";
+        const k = randInt(3, 6);
+        const n = randInt(4, 10);
+        const bias = randInt(5, 16);
+        expr = `${k} * (${n} + 2) - ${bias}`;
+        sol = k * (n + 2) - bias;
+      }
+
+      const pool = new Set([sol]);
+      const offsets = [-8, -5, -3, -1, 1, 3, 5, 8];
+      while (pool.size < 6) {
+        pool.add(sol + offsets[randInt(0, offsets.length - 1)]);
+      }
+
+      return {
+        expr,
+        sol,
+        choices: Array.from(pool).sort(() => Math.random() - 0.5)
+      };
+    }
+
+    function runBar(ms, hex, doneCallback) {
+      clearInterval(countdown);
+      const tStart = Date.now();
+      timerFill.style.backgroundColor = hex;
+      timerFill.style.width = "100%";
+
+      countdown = setInterval(() => {
+        const leftPct = Math.max(0, 100 - ((Date.now() - tStart) / ms) * 100);
+        timerFill.style.width = `${leftPct}%`;
+        if (Date.now() - tStart >= ms) {
+          clearInterval(countdown);
+          doneCallback();
+        }
+      }, 30);
+    }
+
+    function resetPositions() {
+      keeperMc.style.left = "calc(50% - 24px)";
+      keeperMc.style.top = "76px";
+      keeperMc.style.transform = "rotate(0deg)";
+
+      shooterMc.style.left = "calc(50% + 18px)";
+      shooterMc.style.top = "176px";
+      shooterMc.style.transform = "rotate(0deg)";
+
+      mcBall.style.left = "calc(50% + 6px)";
+      mcBall.style.top = "238px";
+      mcBall.style.transform = "scale(1)";
+
+      goalBox.classList.remove("active");
+      cells.forEach((cell) => {
+        cell.classList.remove("win-cell", "lose-cell");
+        cell.textContent = "";
+      });
+    }
+
+    function animateKick(zoneIdx, scored) {
+      const spots = [
+        { left: "26%", top: "42px" },
+        { left: "50%", top: "42px" },
+        { left: "74%", top: "42px" },
+        { left: "26%", top: "98px" },
+        { left: "50%", top: "98px" },
+        { left: "74%", top: "98px" }
+      ];
+
+      shooterMc.style.top = "158px";
+      shooterMc.style.transform = "rotate(-8deg)";
+
+      if (zoneIdx === null) {
+        mcBall.style.left = "50%";
+        mcBall.style.top = "96px";
+        mcBall.style.transform = "scale(0.75)";
+        keeperMc.style.left = "calc(50% - 24px)";
+        keeperMc.style.top = "78px";
+        return;
+      }
+
+      const aim = spots[zoneIdx];
+      mcBall.style.left = aim.left;
+      mcBall.style.top = aim.top;
+      mcBall.style.transform = "scale(0.7)";
+
+      if (scored) {
+        const wrongSpots = spots.filter((_, i) => i !== zoneIdx);
+        const dive = wrongSpots[randInt(0, wrongSpots.length - 1)];
+        keeperMc.style.left = dive.left;
+        keeperMc.style.top = dive.top;
+        keeperMc.style.transform = "rotate(-22deg)";
+      } else {
+        keeperMc.style.left = aim.left;
+        keeperMc.style.top = aim.top;
+        keeperMc.style.transform = "rotate(22deg)";
+      }
+    }
+
+    function advanceToNextShot(expectedToken) {
+      if (expectedToken !== roundToken || phase !== "result") return;
+      clearReactionTimers();
+      stopActiveAudio();
+      resetFanReactions();
+      startPenaltyRound();
+    }
+
+    function handleChoice(clickedCell) {
+      if (phase !== "shoot") return;
+      phase = "result";
+      clearInterval(countdown);
+      goalBox.classList.remove("active");
+      const currentToken = roundToken;
+
+      cells.forEach((c) => {
+        if (Number(c.textContent) === currentSol) {
+          c.classList.add("win-cell");
+        }
+      });
+
+      setButtonsForPhase("result");
+      if (clickedCell) clickedCell.blur();
+
+      if (!clickedCell) {
+        streak = 0;
+        streakEl.textContent = streak;
+        animateKick(null, false);
+        triggerSoundAndCrowd("disappointment", `Time ran out! Answer was ${currentSol}.`, currentToken);
+      } else {
+        const picked = Number(clickedCell.textContent);
+        const zoneIdx = Number(clickedCell.dataset.zone);
+
+        if (picked === currentSol) {
+          goals++;
+          streak++;
+          goalsEl.textContent = goals;
+          streakEl.textContent = streak;
+          animateKick(zoneIdx, true);
+          triggerSoundAndCrowd("cheer", `GOAL! ${picked} is the right answer!`, currentToken);
+        } else {
+          clickedCell.classList.add("lose-cell");
+          streak = 0;
+          streakEl.textContent = streak;
+          animateKick(zoneIdx, false);
+          triggerSoundAndCrowd("disappointment", `Saved! You picked ${picked}, answer was ${currentSol}.`, currentToken);
+        }
+      }
+    }
+
+    function startPenaltyRound() {
+      roundToken++;
+      clearInterval(countdown);
+      clearReactionTimers();
+      stopActiveAudio();
+      resetPositions();
+      resetFanReactions();
+
+      phase = "equation";
+      setButtonsForPhase("equation");
+
+      const q = buildQuestion(goals);
+      currentSol = q.sol;
+
+      eqPanel.classList.remove("hidden");
+      eqTag.textContent = "EQUATION (3 SEC)";
+      eqText.textContent = q.expr;
+      feedbackMsg.textContent = "Memorize and solve before it vanishes...";
+
+      runBar(3000, "#0ea5e9", () => {
+        phase = "shoot";
+        setButtonsForPhase("shoot");
+        eqPanel.classList.add("hidden");
+        goalBox.classList.add("active");
+        cells.forEach((c, idx) => {
+          c.textContent = q.choices[idx];
+        });
+        feedbackMsg.textContent = "Click the matching number in the goal (3s)!";
+
+        runBar(3000, "#f97316", () => {
+          if (phase === "shoot") handleChoice(null);
+        });
+      });
+    }
+
+    cells.forEach((cell) => {
+      cell.addEventListener("click", () => handleChoice(cell));
+    });
+
+    startBtn.addEventListener("click", startPenaltyRound);
+
+    nextBtn.addEventListener("click", () => {
+      if (phase === "result") {
+        advanceToNextShot(roundToken);
+      }
+    });
+
+    setButtonsForPhase("idle");
+  </script>
+</body>
+</html>
